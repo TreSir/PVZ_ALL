@@ -3,6 +3,7 @@ using UnityEngine;
 using GameBase;
 using Config;
 using SourceLoad;
+using DataManager;
 
 namespace UI
 {
@@ -100,7 +101,9 @@ namespace UI
 
             Debug.Log("[BaseUIManager] Initializing...");
 
-            var config = ResourceManager.Load<GameSettingConfig>(ConfigPath);
+            var config = DataManager.DataManager.HasInstance
+                ? DataManager.DataManager.Instance.LoadConfig<GameSettingConfig>(ConfigPath)
+                : null;
             if (config == null)
             {
                 Debug.LogError($"[BaseUIManager] Config not found at Resources/{ConfigPath}");
@@ -124,17 +127,52 @@ namespace UI
         {
             Debug.Log("[BaseUIManager] Shutting down...");
 
-            if (!Application.isPlaying)
+            foreach (var kvp in _panelDict)
             {
-                _panelDict?.Clear();
-                _panelPool?.Clear();
+                var panel = kvp.Value;
+                if (panel != null)
+                {
+                    panel.ClosePanel();
+                    if (panel.gameObject != null)
+                    {
+                        if (Application.isPlaying)
+                            UnityEngine.Object.Destroy(panel.gameObject);
+                        else
+                            UnityEngine.Object.DestroyImmediate(panel.gameObject);
+                    }
+                }
+            }
+            _panelDict.Clear();
+
+            foreach (var pool in _panelPool.Values)
+            {
+                while (pool.Count > 0)
+                {
+                    var panel = pool.Dequeue();
+                    if (panel != null && panel.gameObject != null)
+                    {
+                        if (Application.isPlaying)
+                            UnityEngine.Object.Destroy(panel.gameObject);
+                        else
+                            UnityEngine.Object.DestroyImmediate(panel.gameObject);
+                    }
+                }
+            }
+            _panelPool.Clear();
+
+            if (_panelPoolRoot != null)
+            {
+                var go = _panelPoolRoot;
                 _panelPoolRoot = null;
-                _isInitialized = false;
-                return;
+                if (go != null)
+                {
+                    if (Application.isPlaying)
+                        UnityEngine.Object.Destroy(go);
+                    else
+                        UnityEngine.Object.DestroyImmediate(go);
+                }
             }
 
-            CloseAllPanel();
-            ClearPool();
             _isInitialized = false;
         }
 
@@ -359,9 +397,12 @@ namespace UI
                 var go = _panelPoolRoot;
                 _panelPoolRoot = null;
 
-                if (go != null && !go.Equals(null) && Application.isPlaying)
+                if (go != null && !go.Equals(null))
                 {
-                    UnityEngine.Object.Destroy(go);
+                    if (Application.isPlaying)
+                        UnityEngine.Object.Destroy(go);
+                    else
+                        UnityEngine.Object.DestroyImmediate(go);
                 }
             }
         }

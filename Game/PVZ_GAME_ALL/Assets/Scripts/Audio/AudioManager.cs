@@ -1,50 +1,18 @@
 using System.Collections.Generic;
 using UnityEngine;
+using GameBase;
 using Config;
 using SourceLoad;
 using ObjectPool;
+using DataManager;
 
 namespace Audio
 {
-    public class AudioManager : MonoBehaviour
+    public class AudioManager : MonoSingleton<AudioManager>
     {
-        private static AudioManager _instance;
-        private static readonly object _lock = new object();
-        private static bool _applicationIsQuitting;
-
-        public static AudioManager Instance
-        {
-            get
-            {
-                if (_applicationIsQuitting)
-                {
-                    Debug.LogWarning("[AudioManager] Application is quitting, returning null.");
-                    return null;
-                }
-
-                lock (_lock)
-                {
-                    if (_instance == null)
-                    {
-                        _instance = FindObjectOfType<AudioManager>();
-
-                        if (_instance == null)
-                        {
-                            var go = new GameObject("[AudioManager]");
-                            _instance = go.AddComponent<AudioManager>();
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-
-                    return _instance;
-                }
-            }
-        }
-
-        public static bool HasInstance => _instance != null && !_applicationIsQuitting;
 
         private const string PoolKey = "AudioSourcePool";
-        private const string PoolConfigPath = "Configs/GameSettingConfig";
+        private const string ConfigPath = "Configs/GameSettingConfig";
 
         [Header("Volume Settings")]
         [SerializeField]
@@ -99,32 +67,9 @@ namespace Audio
             }
         }
 
-        private void Awake()
+        protected override void OnSingletonAwake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            _instance = this;
-            DontDestroyOnLoad(gameObject);
-
             InitializeBGMSource();
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                CleanupPools();
-                _applicationIsQuitting = true;
-            }
-        }
-
-        private void OnApplicationQuit()
-        {
-            _applicationIsQuitting = true;
         }
 
         private void Update()
@@ -218,11 +163,8 @@ namespace Audio
             return pooledSource;
         }
 
-        #region Public Methods
+        #region Initialization
 
-        /// <summary>
-        /// 初始化音频管理器
-        /// </summary>
         public void Initialize()
         {
             if (_isInitialized)
@@ -231,10 +173,13 @@ namespace Audio
                 return;
             }
 
-            var config = ResourceManager.Load<GameSettingConfig>(PoolConfigPath);
+            var config = DataManager.DataManager.HasInstance
+                ? DataManager.DataManager.Instance.LoadConfig<GameSettingConfig>(ConfigPath)
+                : null;
+
             if (config == null)
             {
-                Debug.LogWarning($"[AudioManager] Config not found at Resources/{PoolConfigPath}");
+                Debug.LogWarning($"[AudioManager] Config not found at Resources/{ConfigPath}");
                 _poolConfig = PoolConfig.Default;
             }
             else
@@ -264,6 +209,13 @@ namespace Audio
             Debug.Log("[AudioManager] Initialized successfully");
         }
 
+        public void Shutdown()
+        {
+            StopAll();
+            CleanupPools();
+            Debug.Log("[AudioManager] Shutdown");
+        }
+
         private void PlayStartupBGM(string bgmPath)
         {
             var clip = ResourceManager.Load<AudioClip>(bgmPath);
@@ -276,16 +228,6 @@ namespace Audio
             {
                 Debug.LogWarning($"[AudioManager] Startup BGM not found: {bgmPath}");
             }
-        }
-
-        /// <summary>
-        /// 关闭音频管理器
-        /// </summary>
-        public void Shutdown()
-        {
-            StopAll();
-            CleanupPools();
-            Debug.Log("[AudioManager] Shutdown");
         }
 
         #endregion

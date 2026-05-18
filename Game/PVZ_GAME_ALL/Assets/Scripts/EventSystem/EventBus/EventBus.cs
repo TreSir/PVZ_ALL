@@ -32,9 +32,7 @@ namespace EventBus
     public static class EventBus
     {
         private static readonly Dictionary<Type, List<IEventHandler>> _handlers = new Dictionary<Type, List<IEventHandler>>();
-        private static readonly Dictionary<Type, List<IEventHandler>> _pendingHandlers = new Dictionary<Type, List<IEventHandler>>();
         private static readonly object _lock = new object();
-        private static int _pendingCount;
 
         public static void Subscribe<T>(Action<T> handler, int priority = 0) where T : IEvent
         {
@@ -141,8 +139,6 @@ namespace EventBus
             lock (_lock)
             {
                 _handlers.Clear();
-                _pendingHandlers.Clear();
-                _pendingCount = 0;
             }
         }
 

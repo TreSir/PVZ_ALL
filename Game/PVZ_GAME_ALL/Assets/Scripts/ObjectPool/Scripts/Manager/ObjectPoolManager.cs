@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using GameBase;
 
 namespace ObjectPool
 {
@@ -15,44 +16,8 @@ namespace ObjectPool
         public bool IsGameObjectPool;
     }
 
-    public class ObjectPoolManager : MonoBehaviour
+    public class ObjectPoolManager : MonoSingleton<ObjectPoolManager>
     {
-        private static ObjectPoolManager _instance;
-        private static readonly object _lock = new object();
-        private static bool _applicationIsQuitting;
-
-        public static ObjectPoolManager Instance
-        {
-            get
-            {
-                if (_applicationIsQuitting)
-                {
-                    Debug.LogWarning("[ObjectPoolManager] Application is quitting, returning null.");
-                    return null;
-                }
-
-                lock (_lock)
-                {
-                    if (_instance == null)
-                    {
-                        _instance = FindObjectOfType<ObjectPoolManager>();
-                        
-                        if (_instance == null)
-                        {
-                            var go = new GameObject("[ObjectPoolManager]");
-                            _instance = go.AddComponent<ObjectPoolManager>();
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-                    
-                    return _instance;
-                }
-            }
-        }
-        //2.25阅读代码，了解ObjectPoolManager的工作原理
-        //TODO：NEXT
-        public static bool HasInstance => _instance != null && !_applicationIsQuitting;
-
         private readonly Dictionary<string, object> _pools = new Dictionary<string, object>();
         private readonly Dictionary<string, PoolConfig> _poolConfigs = new Dictionary<string, PoolConfig>();
         private Transform _poolRoot;
@@ -75,36 +40,18 @@ namespace ObjectPool
             }
         }
 
-        private void Awake()
+        protected override void OnSingletonAwake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            
-            _instance = this;
-            DontDestroyOnLoad(gameObject);
-            
             _poolRoot = new GameObject("[Pools]").transform;
             _poolRoot.SetParent(transform);
-            
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            if (_instance == this)
-            {
-                SceneManager.sceneLoaded -= OnSceneLoaded;
-                ClearAllPools();
-                _applicationIsQuitting = true;
-            }
-        }
-
-        private void OnApplicationQuit()
-        {
-            _applicationIsQuitting = true;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            ClearAllPools();
+            base.OnDestroy();
         }
 
 

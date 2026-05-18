@@ -227,7 +227,10 @@ namespace ObjectPool
                 poolObjects[i].OnDestroyFromPool();
             }
             
-            UnityEngine.Object.Destroy(obj);
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(obj);
+            else
+                UnityEngine.Object.DestroyImmediate(obj);
         }
 
         public void Dispose()

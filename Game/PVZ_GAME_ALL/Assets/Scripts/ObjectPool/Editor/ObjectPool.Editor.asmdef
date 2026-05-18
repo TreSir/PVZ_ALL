@@ -2,7 +2,8 @@
     "name": "ObjectPool.Editor",
     "rootNamespace": "ObjectPool.Editor",
     "references": [
-        "ObjectPool"
+        "ObjectPool",
+        "GameBase"
     ],
     "includePlatforms": [
         "Editor"

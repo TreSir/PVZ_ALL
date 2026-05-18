@@ -9,18 +9,11 @@ namespace DataManager
     {
         private static DataManager _instance;
         private static readonly object _lock = new object();
-        private static bool _applicationIsQuitting;
 
         public static DataManager Instance
         {
             get
             {
-                if (_applicationIsQuitting)
-                {
-                    Debug.LogWarning("[DataManager] Application is quitting, returning null.");
-                    return null;
-                }
-
                 lock (_lock)
                 {
                     if (_instance == null)
@@ -32,7 +25,7 @@ namespace DataManager
             }
         }
 
-        public static bool HasInstance => _instance != null && !_applicationIsQuitting;
+        public static bool HasInstance => _instance != null;
 
         public int Priority => 50;
 

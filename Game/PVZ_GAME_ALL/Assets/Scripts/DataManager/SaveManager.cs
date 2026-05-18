@@ -10,18 +10,11 @@ namespace DataManager
     {
         private static SaveManager _instance;
         private static readonly object _lock = new object();
-        private static bool _applicationIsQuitting;
 
         public static SaveManager Instance
         {
             get
             {
-                if (_applicationIsQuitting)
-                {
-                    Debug.LogWarning("[SaveManager] Application is quitting, returning null.");
-                    return null;
-                }
-
                 lock (_lock)
                 {
                     if (_instance == null)
@@ -33,7 +26,7 @@ namespace DataManager
             }
         }
 
-        public static bool HasInstance => _instance != null && !_applicationIsQuitting;
+        public static bool HasInstance => _instance != null;
 
         public int Priority => 51;
 
@@ -107,8 +100,10 @@ namespace DataManager
             _autoSaveTimer += deltaTime;
             if (_autoSaveTimer >= _settings.autoSaveInterval)
             {
-                _autoSaveTimer = 0f;
-                AutoSave();
+                if (AutoSave())
+                    _autoSaveTimer = 0f;
+                else
+                    _autoSaveTimer = _settings.autoSaveInterval - 1f;
             }
         }
 
@@ -305,13 +300,20 @@ namespace DataManager
             _hasUnsavedChanges = true;
         }
 
-        public void AutoSave()
+        public bool AutoSave()
         {
             if (_currentSlotIndex < 0)
-                return;
+                return false;
+
+            if (OnAutoSaveRequested == null || OnAutoSaveRequested.GetInvocationList().Length == 0)
+            {
+                Debug.LogWarning("[SaveManager] AutoSave has no registered handlers");
+                return false;
+            }
 
             Debug.Log($"[SaveManager] Auto saving to slot {_currentSlotIndex}...");
-            OnAutoSaveRequested?.Invoke(_currentSlotIndex);
+            OnAutoSaveRequested.Invoke(_currentSlotIndex);
+            return true;
         }
 
         public bool DeleteSlot(int slotIndex)

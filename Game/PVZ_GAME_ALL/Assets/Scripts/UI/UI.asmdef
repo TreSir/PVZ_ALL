@@ -5,7 +5,8 @@
         "GameBase",
         "Config",
         "SourceLoad",
-        "ObjectPool"
+        "ObjectPool",
+        "DataManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

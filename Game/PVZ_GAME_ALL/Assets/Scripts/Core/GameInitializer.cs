@@ -5,75 +5,23 @@ using GameBase;
 
 namespace Core
 {
-    public class GameInitializer : MonoBehaviour
+    public class GameInitializer : MonoSingleton<GameInitializer>
     {
-        private static GameInitializer _instance;
-        private static readonly object _lock = new object();
-        private static bool _applicationIsQuitting;
-
         private readonly List<IGameSystem> _systems = new List<IGameSystem>();
         private readonly List<IGameSystemUpdate> _updateSystems = new List<IGameSystemUpdate>();
         private readonly List<IGameSystemLateUpdate> _lateUpdateSystems = new List<IGameSystemLateUpdate>();
 
-        public static GameInitializer Instance
-        {
-            get
-            {
-                if (_applicationIsQuitting)
-                {
-                    Debug.LogWarning("[GameInitializer] Application is quitting, returning null.");
-                    return null;
-                }
-
-                lock (_lock)
-                {
-                    if (_instance == null)
-                    {
-                        _instance = FindObjectOfType<GameInitializer>();
-
-                        if (_instance == null)
-                        {
-                            var go = new GameObject("[GameInitializer]");
-                            _instance = go.AddComponent<GameInitializer>();
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-
-                    return _instance;
-                }
-            }
-        }
-
-        public static bool HasInstance => _instance != null && !_applicationIsQuitting;
-
         public int SystemCount => _systems.Count;
 
-        private void Awake()
+        protected override void OnSingletonAwake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            _instance = this;
-            DontDestroyOnLoad(gameObject);
-
             DiscoverAndInitializeSystems();
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            if (_instance == this)
-            {
-                ShutdownAllSystems();
-                _applicationIsQuitting = true;
-            }
-        }
-
-        private void OnApplicationQuit()
-        {
-            _applicationIsQuitting = true;
+            ShutdownAllSystems();
+            base.OnDestroy();
         }
 
         private void Update()
@@ -120,7 +68,7 @@ namespace Core
                         if (type.IsClass &&
                             !type.IsAbstract &&
                             typeof(IGameSystem).IsAssignableFrom(type) &&
-                            type != typeof(GameInitializer))
+                            !typeof(MonoBehaviour).IsAssignableFrom(type))
                         {
                             types.Add(type);
                         }
