@@ -56,6 +56,10 @@ namespace UI
             OnOpened();
         }
 
+        /// <summary>
+        /// 关闭面板：仅执行生命周期回调与停用，不销毁 GameObject。
+        /// 池化复用由 BaseUIManager 控制；如需销毁请调用 <see cref="DestroyPanel"/>。
+        /// </summary>
         public virtual void ClosePanel()
         {
             if (_state == UILifeCycleState.Closing || _state == UILifeCycleState.Closed)
@@ -65,10 +69,24 @@ namespace UI
             OnBeforeClose();
             SetActive(false);
             _state = UILifeCycleState.Closed;
+        }
 
-            if (_state == UILifeCycleState.Closed)
+        /// <summary>
+        /// 关闭并销毁面板 GameObject。池化场景下应调用 ClosePanel() 而非此方法。
+        /// </summary>
+        public virtual void DestroyPanel()
+        {
+            if (_state != UILifeCycleState.Closed)
             {
-                Destroy(gameObject);
+                ClosePanel();
+            }
+
+            if (gameObject != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(gameObject);
+                else
+                    DestroyImmediate(gameObject);
             }
         }
 

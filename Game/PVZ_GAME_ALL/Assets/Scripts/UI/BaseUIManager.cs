@@ -7,6 +7,17 @@ using DataManager;
 
 namespace UI
 {
+    /// <summary>
+    /// UI 层级，数值越大显示越靠前
+    /// </summary>
+    public enum UILayer
+    {
+        Background = 0,    // 背景层
+        Normal = 1000,     // 普通层
+        Popup = 2000,      // 弹窗层
+        Top = 3000         // 顶层（提示、加载）
+    }
+
     public class BaseUIManager : IGameSystem
     {
         private static BaseUIManager _instance;
@@ -30,15 +41,19 @@ namespace UI
         private Dictionary<string, string> _customPathDict;
         private Dictionary<string, GameObject> _prefabDict;
         private Dictionary<string, BasePanel> _panelDict;
+        private Dictionary<string, UILayer> _panelLayerDict;
         private Dictionary<string, Queue<BasePanel>> _panelPool;
+        private List<string> _panelStack;
+        private Dictionary<UILayer, int> _layerOffsets;
 
         public IReadOnlyDictionary<string, BasePanel> PanelDict => _panelDict;
+        public IReadOnlyList<string> PanelStack => _panelStack;
+
         private Transform _uiRoot;
         private GameObject _panelPoolRoot;
         private bool _usePool = true;
         private int _initialPoolSize = 5;
         private bool _isInitialized;
-        private int _sortingOrder = 1;
 
         public Transform UIRoot
         {
@@ -74,8 +89,11 @@ namespace UI
         {
             _prefabDict = new Dictionary<string, GameObject>();
             _panelDict = new Dictionary<string, BasePanel>();
+            _panelLayerDict = new Dictionary<string, UILayer>();
             _panelPool = new Dictionary<string, Queue<BasePanel>>();
             _customPathDict = new Dictionary<string, string>();
+            _panelStack = new List<string>();
+            _layerOffsets = new Dictionary<UILayer, int>();
         }
 
         public void RegisterCustomPath(string panelName, string customPath)
@@ -129,33 +147,17 @@ namespace UI
 
             foreach (var kvp in _panelDict)
             {
-                var panel = kvp.Value;
-                if (panel != null)
-                {
-                    panel.ClosePanel();
-                    if (panel.gameObject != null)
-                    {
-                        if (Application.isPlaying)
-                            UnityEngine.Object.Destroy(panel.gameObject);
-                        else
-                            UnityEngine.Object.DestroyImmediate(panel.gameObject);
-                    }
-                }
+                kvp.Value?.DestroyPanel();
             }
             _panelDict.Clear();
+            _panelLayerDict.Clear();
+            _panelStack.Clear();
 
             foreach (var pool in _panelPool.Values)
             {
                 while (pool.Count > 0)
                 {
-                    var panel = pool.Dequeue();
-                    if (panel != null && panel.gameObject != null)
-                    {
-                        if (Application.isPlaying)
-                            UnityEngine.Object.Destroy(panel.gameObject);
-                        else
-                            UnityEngine.Object.DestroyImmediate(panel.gameObject);
-                    }
+                    pool.Dequeue()?.DestroyPanel();
                 }
             }
             _panelPool.Clear();
@@ -173,6 +175,7 @@ namespace UI
                 }
             }
 
+            _layerOffsets.Clear();
             _isInitialized = false;
         }
 
@@ -202,7 +205,18 @@ namespace UI
             return panelName;
         }
 
+        /// <summary>
+        /// 以默认层级（Normal）打开面板
+        /// </summary>
         public BasePanel OpenPanel(string panelName)
+        {
+            return OpenPanel(panelName, UILayer.Normal);
+        }
+
+        /// <summary>
+        /// 以指定层级打开面板
+        /// </summary>
+        public BasePanel OpenPanel(string panelName, UILayer layer)
         {
             if (_panelDict.TryGetValue(panelName, out var panel))
             {
@@ -215,9 +229,11 @@ namespace UI
             {
                 panel = pool.Dequeue();
                 _panelDict[panelName] = panel;
+                _panelLayerDict[panelName] = layer;
                 panel.transform.SetParent(UIRoot, false);
                 panel.OpenPanel();
-                UpdatePanelSortingOrder(panel.gameObject);
+                UpdatePanelSortingOrder(panel.gameObject, layer);
+                _panelStack.Add(panelName);
                 return panel;
             }
 
@@ -226,7 +242,7 @@ namespace UI
             GameObject prefab = null;
             if (!_prefabDict.TryGetValue(panelName, out prefab))
             {
-                prefab = Resources.Load<GameObject>(UIPrefabRoot + path);
+                prefab = ResourceManager.Load<GameObject>(UIPrefabRoot + path);
                 if (prefab == null)
                 {
                     Debug.LogWarning($"[BaseUIManager] Panel prefab not found: {UIPrefabRoot}{path}");
@@ -245,20 +261,32 @@ namespace UI
             }
 
             _panelDict[panelName] = panel;
+            _panelLayerDict[panelName] = layer;
             panel.OpenPanel();
-            UpdatePanelSortingOrder(panelObject);
+            UpdatePanelSortingOrder(panelObject, layer);
+            _panelStack.Add(panelName);
 
             return panel;
         }
 
-        private void UpdatePanelSortingOrder(GameObject panelObject)
+        private void UpdatePanelSortingOrder(GameObject panelObject, UILayer layer)
         {
             var canvas = panelObject.GetComponent<UnityEngine.Canvas>();
             if (canvas != null)
             {
-                canvas.sortingOrder = _sortingOrder;
-                _sortingOrder++;
+                if (!_layerOffsets.TryGetValue(layer, out int offset))
+                    offset = 0;
+                canvas.sortingOrder = (int)layer + offset;
+                _layerOffsets[layer] = offset + 1;
             }
+        }
+
+        /// <summary>
+        /// 查询面板当前所在层级
+        /// </summary>
+        public bool TryGetPanelLayer(string panelName, out UILayer layer)
+        {
+            return _panelLayerDict.TryGetValue(panelName, out layer);
         }
 
         public bool ClosePanel(string panelName)
@@ -272,6 +300,8 @@ namespace UI
             if (panel == null)
             {
                 _panelDict.Remove(panelName);
+                _panelLayerDict.Remove(panelName);
+                _panelStack.Remove(panelName);
                 return false;
             }
 
@@ -279,12 +309,14 @@ namespace UI
             {
                 ReturnToPool(panelName, panel);
             }
-            else if (panel.gameObject != null)
+            else
             {
-                panel.ClosePanel();
+                panel.DestroyPanel();
             }
 
             _panelDict.Remove(panelName);
+            _panelLayerDict.Remove(panelName);
+            _panelStack.Remove(panelName);
             return true;
         }
 
@@ -316,6 +348,36 @@ namespace UI
             Debug.Log($"[BaseUIManager] Panel {panelName} returned to pool. Pool size: {pool.Count}");
         }
 
+        /// <summary>
+        /// 关闭栈顶面板（返回上一面板）
+        /// </summary>
+        public bool Back()
+        {
+            if (_panelStack.Count == 0)
+                return false;
+
+            string last = _panelStack[_panelStack.Count - 1];
+            return ClosePanel(last);
+        }
+
+        /// <summary>
+        /// 依次关闭栈顶面板，直到（含）指定面板为止
+        /// </summary>
+        public bool BackTo(string panelName)
+        {
+            if (!_panelStack.Contains(panelName))
+                return false;
+
+            while (_panelStack.Count > 0)
+            {
+                string top = _panelStack[_panelStack.Count - 1];
+                if (top == panelName)
+                    break;
+                ClosePanel(top);
+            }
+            return true;
+        }
+
         public void CloseAllPanel()
         {
             if (_panelDict == null || _panelDict.Count == 0)
@@ -342,13 +404,18 @@ namespace UI
             return null;
         }
 
+        public bool TryGetPanel(string panelName, out BasePanel panel)
+        {
+            return _panelDict.TryGetValue(panelName, out panel);
+        }
+
         public void PreloadPanel(string panelName)
         {
             string path = GetPanelPath(panelName);
 
             if (!_prefabDict.TryGetValue(panelName, out var prefab))
             {
-                prefab = Resources.Load<GameObject>(UIPrefabRoot + path);
+                prefab = ResourceManager.Load<GameObject>(UIPrefabRoot + path);
                 if (prefab != null)
                 {
                     _prefabDict[panelName] = prefab;
@@ -388,7 +455,10 @@ namespace UI
         {
             foreach (var pool in _panelPool.Values)
             {
-                pool.Clear();
+                while (pool.Count > 0)
+                {
+                    pool.Dequeue()?.DestroyPanel();
+                }
             }
             _panelPool.Clear();
 
